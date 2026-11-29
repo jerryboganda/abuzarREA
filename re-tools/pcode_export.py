@@ -393,11 +393,25 @@ def defined_events(ref, gid):
     return False
 
 
+TRIVIAL_CREATE = ('EVENTCALL', 'POP_N_TIMES', 'LVALUE_EXPR', 'RETURN')   # `call super::create` and nothing else
+IN_MENU = [False]
+
+
+def customised(ref, gid):
+    """a menu item of a descendant whose create script does more than call the ancestor: it sets properties of the
+    inherited item (caption, visible, toolbar ...).  A menu keeps these in code only, not in a property table."""
+    for r in class_routines(ref, gid):
+        if r['name'].lower() == 'create' and tuple(x[1] for x in r['instrs']) != TRIVIAL_CREATE:
+            return True
+    return False
+
+
 def has_own(ref, gid, depth=0):
-    """does an inherited control / menu item carry anything the descendant added: own sub-items or own scripts"""
+    """does an inherited control / menu item carry anything the descendant added: own sub-items, own scripts or (menu
+    items) own property values"""
     if depth > 12:
         return False
-    if defined_events(ref, gid):
+    if defined_events(ref, gid) or (IN_MENU[0] and customised(ref, gid)):
         return True
     n = ctypes.c_int(0)
     rec = O.finfo(O.mgr, ref, ctypes.addressof(n))
@@ -451,7 +465,7 @@ def main(lib, out, start=0):
     log = open(os.path.join(out, '_progress.log'), 'a', encoding='utf-8')
     items = []
     for kind, kname in O.KINDS.items():
-        if kname == 'structure':
+        if kname == 'structure' or os.environ.get('PB_ONLY_KIND', kname) != kname:   # PB_ONLY_KIND=menu: one kind
             continue
         cnt = ctypes.c_int(0)
         r = O.list_objs(O.mgr, kind, ctypes.addressof(cnt), lib)
@@ -469,6 +483,7 @@ def main(lib, out, start=0):
                 raise RuntimeError('group not found')
             ref = O.cref(O.mgr, g, name)
             USED_TYPES.clear()
+            IN_MENU[0] = kname == 'menu'
             data = walk(ref, g)
             data.update(object_extras(ref, g))
             data['kind'] = kname

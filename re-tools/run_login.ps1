@@ -59,6 +59,19 @@ function Send-Text([IntPtr]$h, [string]$text) {
 }
 $ok = [Msg]::Kids($login) | Where-Object { [Msg]::Class($_) -match 'Button' -and (([Msg]::Text($_) -replace '&','') -eq 'Ok') } | Select-Object -First 1
 $f = Get-Field
+if ($f -eq [IntPtr]::Zero) {
+  # the edit box exists only while the DataWindow has the focus (another program started at the same time may have taken
+  # it): click into the user-name column of the upper DataWindow
+  $dw = [Msg]::Kids($login) | Where-Object { [Msg]::Class($_) -match '^pbdw\d' -and [Msg]::IsWindowVisible($_) } |
+    Sort-Object { $r = New-Object Msg+RECT; [Msg]::GetWindowRect($_, [ref]$r) | Out-Null; $r.Top } | Select-Object -First 1
+  if ($dw) {
+    $at = [IntPtr]((15 -shl 16) -bor 170)
+    [Msg]::PostMessage($dw, 0x0201, [IntPtr]1, $at) | Out-Null
+    [Msg]::PostMessage($dw, 0x0202, [IntPtr]::Zero, $at) | Out-Null
+    Start-Sleep -Milliseconds 800
+    $f = Get-Field
+  }
+}
 if ($f -eq [IntPtr]::Zero -or -not $ok) { 'Login window: field or Ok button not found'; exit 1 }
 Send-Text $f $user
 Start-Sleep -Milliseconds 200

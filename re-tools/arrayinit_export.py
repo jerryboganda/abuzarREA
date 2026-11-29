@@ -63,6 +63,23 @@ def strings_before(b, end, count):
     return out[::-1]
 
 
+def strings_at(b, record, offsets):
+    """an object whose pool position cannot be voted on: the strings in front of the record (one more word may stand
+    between them), accepted only when their distances are the distances in the offset table"""
+    for gap in (0, 2):
+        k, found = _skip_padding(b, record - gap), []
+        for _ in offsets:
+            r = _string_back(b, k)
+            if r is None:
+                break
+            found.append(r)
+            k = r[1]
+        found.reverse()
+        if len(found) == len(offsets) and all(found[i][1] - found[0][1] == offsets[i] - offsets[0] for i in range(len(offsets))):
+            return [text for text, _ in found]
+    return None
+
+
 def context_before(b, end, count, want=4):
     """the readable strings in front of an array's own strings: values of the same or of the preceding control"""
     k, out, steps = _skip_padding(b, end), [], 0
@@ -164,6 +181,8 @@ def arrays_of(b):
         elif dt == 6 and len(offsets) == count:
             got = [pool_string(o) for o in offsets]
             values = got if all(v is not None for v in got) else None
+            if values is None:
+                values = strings_at(b, start, offsets)
         elif dt == 1 and len(offsets) == count:
             values = [struct.unpack('<i', struct.pack('<I', o))[0] for o in offsets]
         end = (twin[key] + 40 + 8 * count) if key in twin else start + 40

@@ -148,8 +148,13 @@ class Orca:
                 self.messages.append({'level': -2, 'text': 'PBD %s: rc %d %s' % (os.path.basename(lib), rc, self.error())})
         if os.path.exists(exe):
             os.remove(exe)                             # an existing file makes the link fail ("Create of executable file failed")
-        return self.dll.PBORCA_ExecutableCreate(self.h, ctypes.c_wchar_p(exe), ctypes.c_wchar_p(''), ctypes.c_wchar_p(''),
-                                                self.lnkproc, None, flags, len(self.libs), ctypes.c_long(0),
+        # the vendor's program asks Windows for themed controls (common controls 6 manifest); without the flag the build
+        # draws old 3D buttons and boxes.  An icon file named like the program, beside it, is linked in (exe_icon.py)
+        icon = os.path.splitext(exe)[0] + '.ico'
+        return self.dll.PBORCA_ExecutableCreate(self.h, ctypes.c_wchar_p(exe),
+                                                ctypes.c_wchar_p(icon if os.path.exists(icon) else ''), ctypes.c_wchar_p(''),
+                                                self.lnkproc, None, flags, len(self.libs),
+                                                ctypes.c_long(0x00000400),          # PBORCA_NEW_VISUAL_STYLE_CONTROLS
                                                 ctypes.c_void_p(None))
 
     def close(self):

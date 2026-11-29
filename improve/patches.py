@@ -7,6 +7,8 @@ Origin of each group is noted with it.  The 2026-11-23 groups repeat, in source,
 compiled libraries of deploy\\Application that day (deploy/FIX-LOG-2026-11-23.md).
 """
 
+import re
+
 PATCHES = []
 
 # --- 2026-11-23, report argument windows: empty grouping parameter -------------------------------------------------------
@@ -112,6 +114,160 @@ PATCHES.append(('traderappv1', 'sra', 'start the self test when asked for on the
                 r'(?m)^(af_launch_dashboard\(\))[ \t]*(\r?\n)',
                 r'\1\2if pos(lower(commandline), "/selftest") > 0 then\2\topen(w_selftest)\2end if\2', 1))
 
+# --- 2026-11-25 (FIX-LOG round 4): a salesman without a user group made Save silently do nothing ------------------------
+# wf_check_module_rights returned -2 without a message when f_getgroupcode() gives no group; the callers only test < 0.
+# Now the existing "no rights" box is shown and -1 returned, as the binary patch of components.pbd does.
+PATCHES.append(('w_multi_entry', 'srw', 'rights check: a user without a group gets the no-rights message (2026-11-25)',
+                r'(\r?\n)(\t\treturn 0\r?\n\tend if\r?\nend if)\r?\nreturn -2\r?\n(end function)',
+                r'\1\2\1messagebox("User Group Rights Validation", "You do not have rights/permission for the concerned '
+                r'transaction~r~nPlease Contact administrator to the needfull", stopsign!)\1return -1\1\3', 1))
+
+# --- 2026-11-25, found by the menu walk of the rebuilt program, present in the original too ------------------------------
+# Closing a report's argument window with X (instead of Ok / Cancel) leaves Message.PowerObjectParm empty; the report
+# functions copy it into the argument structure and test `as_reparg.i_status`, which stopped the program with "Null
+# object reference" (reproduced in the classic program: f_retrieve_report5 line 710 for Daily Reports > Sale detail).
+# All 836 places in the ten report functions now treat an empty return like Cancel.
+def _closed_argument_window(text):
+    pat = re.compile(r'(?m)^([ \t]*)as_reparg = message\.powerobjectparm[ \t]*(\r?)$')
+
+    def repl(m):
+        ind, cr = m.group(1), m.group(2)
+        return (f'{ind}if not isvalid(message.powerobjectparm) then{cr}\n'
+                f'{ind}\tas_reparg.i_status = 0{cr}\n'
+                f'{ind}else{cr}\n'
+                f'{ind}\tas_reparg = message.powerobjectparm{cr}\n'
+                f'{ind}end if{cr}')
+    return pat.subn(repl, text)
+
+
+for _fn, _count in (('f_retrieve_report', 65), ('f_retrieve_report1', 71), ('f_retrieve_report2', 72),
+                    ('f_retrieve_report3', 71), ('f_retrieve_report4', 97), ('f_retrieve_report5', 73),
+                    ('f_retrieve_report6', 88), ('f_retrieve_report7', 112), ('f_retrieve_report8', 95),
+                    ('f_retrieve_report9', 92)):
+    PATCHES.append((_fn, 'srf', 'argument window closed with X: treated as Cancel (2026-11-25)', None,
+                    _closed_argument_window, _count))
+
+# The same defect everywhere else: `<structure> = message.powerobjectparm` right after a dialog, then a test of its
+# i_status (Sale, Purchase, Service, transfers, menus ...: 537 places in 167 objects on 2026-11-25).  A dialog closed with
+# X now counts as cancelled there too.  A rule for every object ('*'); the generator reports how often it applied.
+_STATUS_SITE = re.compile(r'(?m)^([ \t]*)([\w.]+) = message\.powerobjectparm[ \t]*(\r?)\n'
+                          r'(?=(?:[ \t]*\r?\n)*[ \t]*(?:if|elseif)\b[^\r\n]*\b\2\.i_status\b)')
+
+
+def _closed_dialog(text):
+    def repl(m):
+        ind, var, cr = m.group(1), m.group(2), m.group(3)
+        return (f'{ind}if not isvalid(message.powerobjectparm) then{cr}\n'
+                f'{ind}\t{var}.i_status = 0{cr}\n'
+                f'{ind}else{cr}\n'
+                f'{ind}\t{var} = message.powerobjectparm{cr}\n'
+                f'{ind}end if{cr}\n')
+    return _STATUS_SITE.subn(repl, text)
+
+
+PATCHES.append(('*', '*', 'dialog closed with X: its argument structure counts as cancelled (2026-11-25)', None,
+                _closed_dialog, None))
+
+# --- look: PowerBuilder flat themes (roadmap G1) ----------------------------------------------------------------------
+# PowerBuilder 2022 build 1878 has no ApplyTheme function: a theme is a design-time property of the application object
+# (themepath / themename).  Off by default; PB_THEME="Flat Design Grey" (Blue, Dark, Silver) in the environment of the
+# generator turns it on; the matching folder of the IDE's `theme` directory then has to be copied to <program>\theme.
+import os
+if os.environ.get('PB_THEME'):
+    def _theme(text):
+        marker = 'string appname = "traderappv1"\r\n'
+        i = text.find(marker)
+        if i < 0:
+            return text, 0
+        j = i + len(marker)
+        add = 'string themepath = "%s"' % os.environ.get('PB_THEME_PATH', 'theme') + chr(13) + chr(10) + 'string themename = "%s"' % os.environ['PB_THEME'] + chr(13) + chr(10)
+        return text[:j] + add + text[j:], 1
+    PATCHES.append(('traderappv1', 'sra', 'UI theme (design-time application property)', None, _theme, 1))
+
+# --- security (roadmap D1): the SQL login is no longer fixed to `sa` ---------------------------------------------------------
+# Every connection of the program was made as `sa` (11 places).  The login now comes from the global gs_dblogin, which is
+# "sa" unless the file dblogin.txt in the program folder names another login (its password stays the one of the settings
+# file, as before).  Without the file nothing changes.  With a database-scoped login (db_owner of the shop database, no
+# server rights) a flaw or a mistake in the program can no longer reach other databases, xp_cmdshell or the server
+# configuration; what needs server rights (restore from inside the program, SQL Agent jobs) is then done by an
+# administrator.  See docs/STATUS.md for the measured effect.
+PATCHES.append(('*', '*', 'connect as gs_dblogin instead of a fixed sa', r'\.logid = "sa"', '.logid = gs_dblogin', None))
+PATCHES.append(('traderappv1', 'sra', 'global gs_dblogin',
+                r'(?m)^(global variables\r?\n)', '\\1string gs_dblogin = "sa"\r\n', 1))
+_LOGIN = [
+    'integer li_loginfile',
+    'string ls_dblogin',
+    'li_loginfile = fileopen("dblogin.txt", linemode!, read!)',
+    'if li_loginfile > 0 then',
+    '\tfileread(li_loginfile, ls_dblogin)',
+    '\tfileclose(li_loginfile)',
+    '\tls_dblogin = trim(ls_dblogin)',
+    '\tif ls_dblogin <> "" then',
+    '\t\tgs_dblogin = ls_dblogin',
+    '\tend if',
+    'end if',
+]
+PATCHES.append(('traderappv1', 'sra', 'read dblogin.txt before the first connection',
+                r'(?m)^(if af_get_app_setting\(\) < 0 then)',
+                '\r\n'.join(_LOGIN) + '\r\n\\1', 1))
+
+# --- fiscalization: read the answer (roadmap C1) -----------------------------------------------------------------------------
+# The program sent `S<code>` / `R<code>` to the fiscalization application and never looked at the answer ("1" = fiscalized,
+# "0" = failed, nothing = not reachable / unknown request), so a refused or failed fiscalization went unnoticed.  Now an
+# answer other than "1" is written to fiscal.log (program folder) and shown once, as the connection errors already were.
+# The invoice itself is unchanged: it stays saved and can be fiscalized later from the File menu.
+_FISCAL_BLOCK = re.compile(r'(?m)^([ \t]*)if my_socket\.of_send\(lul_mysocket, (\w+)\) then[ \t]*(\r?)\n'
+                           r'[ \t]*my_socket\.of_recv\(lul_mysocket, ls_temp\)[ \t]*\r?\n[ \t]*end if[ \t]*\r?\n')
+
+
+def _fiscal_reply(text):
+    def repl(m):
+        ind, var, cr = m.group(1), m.group(2), m.group(3)
+        what = 'sale' if var == 'ls_saleinvcode' else 'sale return'
+        lines = [
+            'ls_temp = ""',
+            'if my_socket.of_send(lul_mysocket, %s) then' % var,
+            '\tmy_socket.of_recv(lul_mysocket, ls_temp)',
+            'end if',
+            'if left(trim(ls_temp), 1) <> "1" then',
+            '\tinteger li_fiscallog',
+            '\tli_fiscallog = fileopen("fiscal.log", linemode!, write!, lockwrite!, append!)',
+            '\tif li_fiscallog > 0 then',
+            '\t\tfilewrite(li_fiscallog, string(today(), "yyyy-mm-dd") + " " + string(now(), "hh:mm:ss") + " %s " + %s + " not fiscalized, answer: [" + trim(ls_temp) + "]")' % (what, var),
+            '\t\tfileclose(li_fiscallog)',
+            '\tend if',
+            '\tmessagebox("Fiscalization", "The %s invoice (" + %s + ") was saved but the fiscalization application did not confirm it (answer: [" + trim(ls_temp) + "]).~r~nIt can be fiscalized later from the File menu.", exclamation!)' % (what, var),
+            'end if',
+        ]
+        return ''.join(ind + l + cr + '\n' for l in lines)
+    return _FISCAL_BLOCK.subn(repl, text)
+
+
+PATCHES.append(('f_fiscalizesaleinvoice', 'srf', 'read the fiscalization answer', None, _fiscal_reply, 1))
+PATCHES.append(('f_fiscalizesrinvoice', 'srf', 'read the fiscalization answer', None, _fiscal_reply, 1))
+
+# --- menu item order (found by comparing every menu of the classic and the rebuilt program) ----------------------------------
+# The items of the base menu m_mainmenu that follow `File`, and the separator and Exit inside File, carry the
+# ShiftToRight property in the original (PowerBuilder places a descendant's new items before such items; Change User
+# stays first); the compiled class does not show it, so the rebuilt program appended them instead: `Item` came after
+# `Help`, Exit sat above a sheet's File items, and the user-rights code, which hides menu items BY POSITION, hid and
+# showed the wrong ones.
+_SHIFT = ('m_purchase', 'm_sales', 'm_transactions', 'm_reports', 'm_basicdata', 'm_maintenance', 'm_manage',
+          'm_e-prescription', 'm_patientmanagement', 'm_activities', 'm_window', 'm_help', 'm_-f1', 'm_exit')
+
+
+def _menu_shift(text):
+    count = 0
+    for name in _SHIFT:
+        pat = re.compile(r'(?m)^(on ' + re.escape(name) + r'\.create\r?\ncall super::create(\r?)\n)')
+        text, n = pat.subn(lambda m: m.group(1) + 'this.shifttoright = true' + m.group(2) + '\n', text)
+        count += n
+    return text, count
+
+
+PATCHES.append(('m_mainmenu', 'srm', 'ShiftToRight on the base menu items (menu order and position-based rights)', None,
+                _menu_shift, len(_SHIFT)))
+
 # --- run-time errors are written to a log (roadmap I4) ------------------------------------------------------------------
 # Without a systemerror script PowerBuilder shows "Application terminated" and stops.  The script keeps that for users
 # (same box, then halt) and first appends the error to errors.log in the program folder.  During the self test the
@@ -140,3 +296,20 @@ PATCHES.append(('traderappv1', 'sra', 'systemerror: log run-time errors; the sel
 # this one has no Packing branch
 PATCHES.append(('w_arg_stockinbackdate', 'srw', _WHAT, _HEAD,
                 r'\1if isnull(this.is_stringparam) or (this.is_stringparam <> "C" and this.is_stringparam <> "L") then\2', 1))
+
+# --- configurable database login: the one call that still named sa (2026-11-28) ----------------------------------------
+# The Crystal Reports viewer (opened by no menu item of this site) logged on as "sa"; it follows gs_dblogin like the rest.
+PATCHES.append(('w_crystal_report_viewer', 'srw', 'Crystal viewer logs on with the configured database login',
+                r'"waseela_dsn", gs_dbname, "sa", gs_password', '"waseela_dsn", gs_dbname, gs_dblogin, gs_password', 1))
+
+# --- report argument windows: "Value required for this item" on Ok (2026-11-27, also in the classic program) --------------
+# The Ok button of the two argument-window ancestors runs AcceptText on the drop-down `dw_control` even in a descendant
+# that hides it; its column is required and empty (d_arg_supp: Supplier Wise Purchase Detail with "All" ticked), so a box
+# about a field nobody can see comes before the report.  A hidden drop-down is now left alone.  Nested ifs: PowerScript
+# evaluates both sides of `and`.
+for _w in ('w_listarguments', 'w_arguements'):
+    PATCHES.append((_w, 'srw', 'Ok leaves a hidden argument drop-down alone (spurious "Value required for this item")',
+                    r'(?m)^if parent\.dw_control\.accepttext\(\) = 1 then(\r?\n)\tparent\.dw_control\.setfocus\(\)'
+                    r'\r?\nend if',
+                    r'if parent.dw_control.visible then\1\tif parent.dw_control.accepttext() = 1 then\1'
+                    r'\t\tparent.dw_control.setfocus()\1\tend if\1end if', 1))

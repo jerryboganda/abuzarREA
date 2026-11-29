@@ -13,6 +13,9 @@ Nothing of the settings file is printed.
 import sys, os, shutil, glob, re
 
 RUNTIME = r'C:\Program Files (x86)\Appeon\Common\PowerBuilder\Runtime 22.0.0.1878'
+# site data files that carry the extension .pbd: the settings (server, database, login, licence) and the report headers
+# (company name, address, phone: af_get_header_setting reads serviceheads.pbd)
+DATA_PBD = ('mgmtcomp.pbd', 'serviceheads.pbd')
 SKIP_DIRS = {'_pbd_before_patch_20261123', 'tmpwebservice'}
 
 
@@ -28,7 +31,7 @@ def main(build, vendor, run, db=None):
         rel = os.path.relpath(root, vendor)
         for f in files:
             low = f.lower()
-            if low in built or low.endswith(('.pbd', '.pbx', '.legacy-fix-backup', '.bak')) and low != 'mgmtcomp.pbd':
+            if low in built or low.endswith(('.pbd', '.pbx', '.legacy-fix-backup', '.bak')) and low not in DATA_PBD:
                 continue
             if re.match(r'^pb\w*125\.(dll|ini|jar)$', low) or low in ('pbvm125.dll', 'abuzar.exe', 'waseelalauncher.exe'):
                 continue                       # the 12.5 runtime and the old executables

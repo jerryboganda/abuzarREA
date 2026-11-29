@@ -1,10 +1,11 @@
-# Lists the child controls of the top-level windows of the rebuilt application (class, position, visible, caption of
+﻿# Lists the child controls of the top-level windows of the rebuilt application (class, position, visible, caption of
 # buttons and labels only - never the text of edit fields).  -Click "<caption>" presses the button with that caption
 # in the window titled -Window (window message, no focus change).
 param(
   [string]$Folder = 'C:\Projects\Abuzar\pbrun',
   [string]$Window = '',
-  [string]$Click = ''
+  [string]$Click = '',
+  [string]$Class = ''          # only windows whose class matches this pattern
 )
 Add-Type @"
 using System;
@@ -42,6 +43,7 @@ if (-not $p) { 'not running'; exit 1 }
 foreach ($w in [Kid]::Top([uint32]$p.Id)) {
   $title = [Kid]::Text($w)
   if ($Window -and $title -ne $Window) { continue }
+  if ($Class -and [Kid]::Class($w) -notmatch $Class) { continue }
   $wr = New-Object Kid+RECT; [Kid]::GetWindowRect($w, [ref]$wr) | Out-Null
   "window '$title' class=$([Kid]::Class($w))"
   foreach ($k in [Kid]::Kids($w)) {

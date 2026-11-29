@@ -44,11 +44,10 @@ def reduce_node(node, anc):
     am = field_map(anc) if anc else {}
     if node.get('inherited') and anc is not None:
         # a property the ancestor's node does not list has its zero default there: an explicit zero / false of the descendant is a change only against a listed, different value
-        # (the export keeps the zeros of inherited nodes since 2026-11-03: `visible = false` of the date fields of w_arg_group)
-        # (a zero position or size is not an override: the detail grids of w_sale hold x = 0 while the original draws them at the x of the ancestor; only the booleans `visible` / `enabled` / `border`
-        # of an inherited node are real when zero - w_arg_group hides its date fields that way)
+        # (the export keeps the zeros of inherited nodes since 2026-11-03: `visible = false` of the date fields of w_arg_group).
+        # Zeros that differ are real, positions included: the original draws the detail grids of the entry screens at x = 0 (layout_compare.py, 2026-11-27)
         zero = lambda f: f['value'] in (0, False, None, '', 0.0) and f.get('attr') in ('0xbc', '0xba', '0xbe') and f['name'] not in ('visible', 'enabled', 'border')
-        out['fields'] = [f for f in node['fields'] if not zero(f) and ((f['name'] in am and am[f['name']]['value'] != f['value']) or f['name'] not in am)]
+        out['fields'] = [f for f in node['fields'] if (f['name'] in am and am[f['name']]['value'] != f['value']) or (f['name'] not in am and not zero(f))]
     elif node.get('inherited'):
         # no ancestor node to compare with (the controls of a user object placed in a window): zero defaults stay out, but the properties whose default is true keep their zero
         out['fields'] = [f for f in node['fields'] if f.get('attr') not in ('0xbc', '0xba', '0xbe') or f['value'] not in (0, False, None, '', 0.0) or f['name'] in ('visible', 'enabled', 'border')]
@@ -77,7 +76,11 @@ def main(src, dst):
         res = {k: v for k, v in d.items() if k != 'controls'}
         # the class table of the object itself repeats every property: zero defaults stay out (the export keeps them since 2026-11-03), except the ones whose default is true
         # (instance variables - attribute 0xcc - are declarations: they stay whatever their value, a structure or object variable has none)
-        res['fields'] = [f for f in d.get('fields', []) if f.get('attr') not in ('0xbc', '0xba', '0xbe') or f['value'] not in (0, False, None, '', 0.0) or f['name'] in ('visible', 'enabled', 'border')]
+        # ... and except a frame setting the descendant switches off (`controlmenu = false` under an ancestor that has it)
+        above = field_map(anc) if anc else {}
+        res['fields'] = [f for f in d.get('fields', []) if f.get('attr') not in ('0xbc', '0xba', '0xbe') or f['value'] not in (0, False, None, '', 0.0) or f['name'] in ('visible', 'enabled', 'border')
+                         or (f['name'] in ('titlebar', 'controlmenu', 'minbox', 'maxbox', 'resizable', 'toolbarvisible', 'toolbaralignment')
+                             and f['name'] in above and above[f['name']]['value'] not in (0, False, None, '', 0.0))]
         res['fields'] = [f for f in res['fields'] if f['name'] not in JUNK]
         res['controls'] = []
         for c in d.get('controls', []):

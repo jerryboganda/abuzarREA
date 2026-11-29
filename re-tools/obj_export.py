@@ -121,6 +121,9 @@ def decode(dt, raw):
         return struct.unpack('<i', raw)[0]
     if dt == 7:
         return bool(struct.unpack('<H', raw[:2])[0])
+    if dt == 4:                                              # double: the 4 bytes point at the 8-byte value
+        p = struct.unpack('<I', raw)[0]
+        return struct.unpack('<d', mem(p, 8))[0] if p else 0.0
     if dt == 6:
         p = struct.unpack('<I', raw)[0]
         if not p:

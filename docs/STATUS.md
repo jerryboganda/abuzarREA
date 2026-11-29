@@ -2,6 +2,116 @@
 
 > **Operational deployment/performance state:** see `PROJECT-MEMORY.md` — live SQL Server 2022 Express, client alias, scheduled tasks, rollback, final metrics. This file stays focused on the reverse engineering and rebuild.
 
+## PowerBuilder app: slim release and final checks (2026-11-29 / 30)
+
+- **Build 33** adds the steps of the two spin boxes the recovery had lost (graph rotation 5, graph spacing 10;
+  `obj_export.py` now reads double properties, `improve/properties.json`) and replaces the last `"sa"` (Crystal viewer)
+  by the configured login: 0 errors; superseded by build 34 before its menu walk finished.
+- **Build 34 is the release, slim** (owner, 2026-11-29: remove only unused code): the 1,056 objects nothing refers to
+  are left out (`pb_build.ps1 -Slim`, built in `pbsrc4`; the reachability run gave the same list), 0 errors, 7 warnings.
+  Self test of 1,797 window classes: 1,536 clean, 177 need a parameter, 81 errors, 3 stopped; the same status per window
+  as build 30. Release `pbtest\release\waseela-2026.11.29-b34.zip` (272 files, source hash `523b239486aa9fdf`, without
+  the two site files); its program files are the tested ones.
+- **Menu walk of build 34** (2026-11-30, `pbtest\menuwalk-34-full.tsv`): 212 items, 209 opened, 1 greyed, 2 skipped,
+  no run-time errors, no `errors.log`; every item shows the same windows and messages as in the walk of build 30. An
+  earlier walk of the same files logged one error (`w_purchase.closequery` line 11, null `it_transobject`): a purchase
+  window that appeared late during "Stock In hand/Category wise" and was closed twice by the walker. Not reproduced in
+  a rerun of the first 48 items or in this full walk; the cause is probably the walker's timing, not proven.
+- **Sale return and purchase return** (owner approved 2026-11-29: sale-return password prompt off and a throw-away user
+  in the disposable test copies): one open cash sale return and one purchase return saved in the classic program and in
+  build 34. 5 tables differ, in clock times only (`GodownDetail`, `Item`, `PRLedger`, `ServerDate`, `SRLedger`). Both
+  copies were restored afterwards and the test user's password file deleted.
+- **Printing** (to "Microsoft Print to PDF" only; the spooler was started for the test and stopped again; the Windows
+  default printer was not changed): page 1 of Stock in Hand (Manufacturer wise), 925 pages, printed from both programs
+  through the printer picker and the print window. The page content of the two PDF files is identical (4 bytes of file
+  metadata differ). Not tested: physical, receipt, label and barcode printers.
+
+## PowerBuilder app: classic-against-rebuilt comparison (2026-11-27)
+
+The classic and the rebuilt program were run side by side on twin test copies and compared screen by screen. Every gap
+found was a loss in the recovery tools; all are fixed there. Measured on build 30 (full rebuild, 0 errors, 8 old
+warnings).
+
+| Found | Cause and fix |
+|---|---|
+| Menu items missing or in the wrong place; user rights hid the wrong items | 1,265 menu items with only a create script were not exported (`pcode_export.py`); the base menu items carry `ShiftToRight`, which the compiled class does not show (`improve/patches.py`) |
+| Control boxes shown, tab pages shifted 4-5 px | zero / false values a descendant sets were dropped (`restore_zero_overrides.py`, `diff_inherited.py`) |
+| Old 3D controls and generic icon | manifest and icon at link time (`orca_build.py`, `exe_icon.py`) |
+| 79 drop-down lists empty, 3 lists never decoded, one string array without values | the generator skipped every array property (`pbsrc_export.py`, `arrayinit_export.py`) |
+| Wrong control focused (tab order 1 where the original has 0, 186 controls) | a declared control's zeros are not in the export (`restore_zero_overrides.py`) |
+
+- **Menus and screens, build 30:** walk of every menu item (212: 209 opened, 1 greyed, 2 skipped = Change User and
+  Exit), no run-time errors; the menus recorded on all 209 screens are identical to the classic program's; window
+  layouts differ only in the size of 155 dialogs (below).
+- **Report output, default arguments (build 30, `parity_sweep.ps1`, all 134 report menu items outside RePrinting):**
+  98 showed the same page in both programs apart from the print time, the title-bar clock and one built-in toolbar icon
+  (2 of them on a second run after the harness hit a login window); User Wise Discount Report and Sales Commission
+  stopped with a database error in the rebuilt program only (the classic program ticks Cash and Credit since 2026-11-23
+  and the source did not: added to `improve/properties.json`; both identical on **build 31**); 32 stop in both programs
+  at a dialog (24 "Selection List", 8 "Specify Retrieval Arguements") and 2 left pictures that show no report (a
+  minimised window, an empty main window), so those 34 outputs were not compared in that run. The default dates are
+  today's, so many compared pages carry no data rows.
+- **Report output, typed arguments (build 31, `parity_selected.ps1`, `parity_args.ps1`):** the 34 reports not compared
+  above were run again with real codes, dates from December 2024 and picked users / suppliers: **33 show the same page**
+  in both programs apart from the print time (6 of them carry headers only: no data for the arguments). Not compared:
+  Daily Reports > Sale Summary Inv. Cust Wise (its customer drop-down has no arrow and no edit box, so window messages
+  cannot pick a customer; both programs stop at the same message). Four earlier failures were the harness: a typed day
+  31 in a November date field (year 0000: a database error in both programs), wrong codes, a menu caption that ends
+  with a space ("Sale And Return "), and the programs' machine-wide "already running" lock.
+- **Fixed in build 32, also present in the classic program:** Ok in a report argument window validated a drop-down the
+  window hides; Supplier Wise Purchase Detail showed "Value required for this item" before the report
+  (`improve/patches.py`, both argument-window ancestors). Verified: classic shows the box, build 32 does not, the page
+  is identical.
+- **Self test of build 30** (2,019 window classes, `WaseelaPBTest`): the same status and the same error message as the
+  run of 2026-11-25 for every window (one window logs its error without the trailing `OK`, a timing artifact of the
+  harness). The windows that stop with an error there stop as before: not compared with the classic program, which has
+  no self test.
+- **Menu walk of build 32** (2026-11-28): 212 items, 209 opened, 1 greyed, 2 skipped, no run-time errors, no
+  `errors.log`; every item shows the same windows and messages as in the walk of build 30. (The walker needs
+  `-PreferCancel` from Manage > Session Monitor on: without it the password window stays open over the next items;
+  those items were run again with it.)
+- **Fiscalization against a stand-in listener (build 32, 2026-11-28; the listener of `re-tools/mock_fiscal_listener.py`,
+  bound to this PC only):** both test copies pointed at `localhost:59999` with auto-fiscalize on (the real service and
+  port 9111 were never used). This repeats the reply test of 2026-11-25 and adds the comparison with the classic
+  program. The same Cash
+  Sale posted in both programs sent the identical request `S588874` and the databases differ in clock times only. In
+  build 32, an answer `0` and a closed connection without answer each show "did not confirm it" and add a line to
+  `fiscal.log`; with no listener the program shows the connection error, as before; the invoices stay saved and
+  posted. Not tested: the real FBR service, sale-return fiscalization, the QR-code request.
+- **Self test of build 32** (2026-11-28, 2,019 window classes): 1,736 open cleanly, 184 need a parameter, 95 errors,
+  4 stopped. Same status and message as build 30 on 2,017 windows. Differences: `w_newpreferences` passed here because
+  the test database had been used by the previous run (on a fresh restore build 32 shows build 30's error);
+  `w_proforma_saleinvoice` passed in both, with one dialog fewer to answer (cause not examined).
+- **Release package of build 32** (0 errors, 8 old warnings): `pbtest\release\waseela-2026.11.27-b32.zip` (local,
+  git-ignored; its 121 program files are byte-identical to the tested ones; without `mgmtcomp.pbd` and
+  `serviceheads.pbd`, which the site must supply: `pb_release.py --settings`).
+- **Property audit** (`re-tools/source_audit.py`): 1,020,758 recovered property values of windows and user objects
+  checked against the source. Remaining: the ticked "All" boxes (intended), EditMask tab-stop arrays without decoded
+  values, `increment` of 26 spin boxes and the interval of two unused timers (left at PowerBuilder defaults, not
+  proven equal), and values of user-object instances that are read through the wrong class.
+- **Known difference:** dialogs (non-resizable windows) have a client area 20 px larger. Documented PowerBuilder 2022
+  behaviour; not changed.
+- **Posting parity, Purchase:** one pack purchase (quantity 3, price 41.50, 2 % discount, Save And Post) entered in
+  both programs: all tables identical except clock times (`parity_purchase.ps1`, `db_compare.sql`, `db_rowdiff.py`).
+- **Posting parity, stock adjustments (build 32):** Maintenance > Adjustment > Increase (3 at 41.50) and Decrease
+  (2, batch ".") saved in both programs on fresh copies (`parity_steps.ps1`): 4 tables differ, in clock times only.
+  Sale Return and Purchase Return stopped at the password prompt then; compared on 2026-11-30 (section above). This
+  site's menu has no voucher or journal entry.
+- **Rust rebuild (2026-11-27):** the menu and window overrides are applied there (2,529 menu item scripts, 3,563
+  window settings; main menu 265 of 265 against the original). `recovered/scripts` got the same 94 menu files (33
+  unnamed routines replaced by named ones). Results and what is not verified: `rebuild/docs/FIDELITY.md`.
+  **2026-11-28:** the decompiler's if-structure and naming defects described below are now corrected in
+  `recovered/scripts` and `rebuild/data/src/scripts` too (301 files; 1,002 stray `return`s removed in the rebuild,
+  inverted guards, 12 wrong names; `re-tools/pcode_struct.py` `PB_ORIGINAL_STRUCT=1` gives the old text, the base of the
+  routine-by-routine merge). **2026-11-30:** merged with the other session's commits and pushed to
+  `abuzar-rebuild` `main` (`d4cb0bbf`); before the push all 17 checks without a browser or PostgreSQL passed on the
+  merged tree (986 unit tests, 2,062 windows opened headlessly, main menu 265 of 265). GitHub CI on that commit
+  passed (SQL, database, server, web, desktop and web-data jobs; the browser jobs were skipped). Not deployed, no
+  browser pass.
+- **Build in one command:** `re-tools/pb_build.ps1 -N <n> -RunFolder pbtest\newrun -Database WaseelaParityNew`.
+- **Disk cleanup incident:** another agent's disk cleanup on 2026-11-27 deleted the local backups and test databases
+  and shrank the local database; see `PROJECT-MEMORY.md`. A verified copy-only backup was made afterwards.
+
 ## PowerBuilder source regeneration and first real compile (2026-11-23)
 
 The owner asked for the PowerBuilder application itself to be improved. Its source is being regenerated from the
@@ -64,6 +174,79 @@ recovered data and compiled with PowerBuilder 2022 (build 1878) through the free
   `w_sale.tab_retrieve.selectionchanging`). A compiled `and` is one instruction, two jumps are always two ifs: kept
   apart in PowerScript mode now (`pcode_struct.py`). `recovered/scripts` (the rebuild's dialect) still has the merged
   form; whether that matters there depends on how the rebuild's interpreter evaluates `and` (not checked).
+- **Posting parity, 2026-11-25:** two copies of the same database (`WaseelaParityOld`, `WaseelaParityNew`, outward
+  settings neutralised, salesman prompt off in both), the classic program (`deploy\Application`, vendor 12.5 + the
+  2026-11-23 patches) on one, the rebuilt program on the other; the same Cash Sale (3 WAY STOPPER x1, 75.00) entered
+  and saved with Save And Post in each, by window messages. `re-tools/db_compare.sql` over all 755 tables: 5 tables
+  differ by one row each, and `re-tools/db_rowdiff.py` shows only clock times differing (`LastUpdated`, `date`,
+  `PostDate`, `BillingDate` ...). Invoice number, amounts, stock, ledger and GL rows are identical.
+- **Self test, 2026-11-25** (`abuzar.exe /selftest`, `re-tools/run_selftest.ps1`, 2,019 window classes; the
+  windows' posted start-up events run before each is closed): 1,735 open and close without error, 184 stop because
+  they expect a parameter (`openwithparm`) the test does not give, 96 other errors, 4 dialogs the harness cannot
+  close. Pass 1 (closing at once) gave 1,812 clean; all of its errors were harness artifacts. The 96 are being
+  sorted (most read the missing parameter later than the open event, or need data or devices this copy lacks).
+- **Vendor bug found by the menu walk (also in the classic program, reproduced there 2026-11-25):** closing a
+  dialog that returns an argument structure with X (Report > Daily Reports > Sale detail and 211 other report paths,
+  but also dialogs of Sale, Purchase, Service, transfers ...) leaves `Message.PowerObjectParm` empty; the code copies
+  it and tests `.i_status`, and the program stops with "Null object reference" (classic: `f_retrieve_report5` line
+  710). Fixed in source: 836 places in the ten report functions + a whole-program rule for the 537 other places
+  (`improve/patches.py`): such a dialog counts as cancelled. Checked on the rebuilt program: OK still runs the
+  report, X closes quietly. The classic `deploy\Application` is not patched for this.
+- **Menu walk, 2026-11-25** (`re-tools/run_menuwalk.ps1`: every item of the main menu opened and closed as a user does,
+  message boxes answered No / Cancel / OK, never Yes; `errors.log` read after each item): 208 items OK, 2 skipped
+  (Exit, Change User), 1 grayed, **0 run-time errors** on the final build. The first walks found the X-close
+  crash above in 5 more places (the whole-program rule was added for them).
+- **Release package**: `re-tools/pb_release.py pbsrc2 deploy/Application <out> <version> --source pbsrc2/ws_objects`
+  writes the folder + zip (274 files, 153 MB), `VERSION.txt` with the source-tree hash and `MANIFEST.sha256`; the
+  site's settings file `mgmtcomp.pbd` is not included unless given with `--settings <file>`: without it the program
+  falls back to the vendor's built-in setup (`f_set_client_info`: server AZHAR, another customer's licence record) and
+  reaches no database (tested). The settings file carries the connection login and the licence record: an owner decision.
+- **Database health check** `re-tools/db_health.sql` (read-only): counters behind their table, size against the
+  Express limit, last full backup, untrusted / disabled keys, unposted documents. On the live database 2026-11-25: one
+  finding, `Users` counter 9 behind the largest code 99 (the dummy test salesman a test session created); size 4,096 MB;
+  last full backup 2 days old; 1 untrusted key (the known orphan purchase tax category).
+- **Database login (roadmap D1), tried 2026-11-25:** the program connected as `sa` in 11 places. Now `gs_dblogin`
+  ("sa" unless `dblogin.txt` in the program folder names another login; the password is still the one of the settings
+  file). Tested on the test copy with a database-scoped login (`re-tools/pb_restricted_login.py`: `db_owner` of that
+  one database, no server role, plus DDL/read/write in `tempdb` because the program numbers its sessions in
+  `tempdb.dbo.sysconns`): login works, **menu walk 208/208 OK with 0 run-time errors, and a Cash Sale saved and posted
+  (invoice 588872) as that login**. Not covered by it: restore from inside the program and SQL Agent jobs need server
+  rights (an administrator does them); tempdb is rebuilt at every SQL Server restart, so the tempdb grant needs a
+  startup procedure in production. The live database and the shop's settings file were not touched; the switch is the
+  owner's decision (create the login on the live server, put its password into the settings file, add `dblogin.txt`).
+  Prepared 2026-11-28, **not run**: `deploy/impl/15_least_privilege_login.sql` (+ rollback; syntax checked with
+  `PARSEONLY`; the `tempdb` grant survives restarts through a user in `model`) and `re-tools/pb_set_dblogin.py`
+  (writes the settings-file password and `dblogin.txt`; tested on a copy). The one call that still named `sa` (Crystal
+  viewer, no menu item) is patched in `improve/patches.py`; it takes effect with the next build.
+- **Dead code and module analysis, 2026-11-25** (`docs/MODULE-REMOVAL-CANDIDATES.md`, `re-tools/reachability.py`,
+  `re-tools/db_objectnames.sql`): 1,056 objects (223 windows, 737 DataWindows, 50 functions, 36 user objects, 7 menus,
+  3 structures) are referred to by nothing, neither by other objects nor by object names stored as data in the
+  database. `improve/remove-unreachable.txt` lists them; a build with `PB_REMOVE_UNREACHABLE=1` leaves them out.
+  Slim variant built from a copy (`pbsrc3`, 116 libraries, 0 compile errors): **menu walk 208/208 OK, 0 run-time errors**; self test on it (1,797 window classes): **status identical to the full build for every window** (1,536 clean, 177 need a parameter, 81 errors of the known kinds, 3 dialogs the harness cannot close). The hospital /
+  school / hotel / HR / sync modules that ARE reachable (menu items, 310 window classes by name) stay: the owner chose
+  on 2026-11-29 to remove only unused code.
+- **Fiscalization answer (roadmap C1), 2026-11-25:** the program sent `S<code>` / `R<code>` to the fiscalization
+  application and never read the answer ("1" fiscalized, "0" failed; recovered from the rebuild's `fiscalListener`).
+  Now an answer other than "1" is logged to `fiscal.log` and shown once ("saved but not confirmed ... can be fiscalized
+  later from the File menu"); the invoice is unchanged (`improve/patches.py`, both functions). Tested against a stand-in
+  listener (`re-tools/mock_fiscal_listener.py`, test port 59999, never 9111): answer `0` -> message + log line;
+  answer `1` -> no message. Not tested against the real FBR IMS service (an external dependency); the split-invoice
+  loop and atomic tendering are not changed.
+- **Report parity found a missing data file, 2026-11-25:** the same report opened in the classic and the rebuilt program
+  on the twin copies showed no company name, address or phone in the rebuilt one. Cause: the report headers come from
+  `serviceheads.pbd` (a data file with the `.pbd` extension, read by `af_get_header_setting`), which the run-folder
+  builder skipped. Fixed (`pb_runfolder.py` copies it; `pb_release.py --settings <site folder>` takes it with the
+  settings file). After the fix the two report pictures differ only in the clock time of the invoice and one toolbar
+  icon (below).
+- **Look / theme, tried 2026-11-25:** PowerBuilder 2022 build 1878 ships flat themes (Blue, Dark, Grey, Silver) but has
+  no `ApplyTheme` function and no dynamic DPI (later releases). The design-time properties `themepath` / `themename`
+  can be put into the application object from source (`PB_THEME` / `PB_THEME_PATH` for `improve/patches.py`; they are
+  stored in the library), but an executable linked through the ORCA API showed the classic look in both a relative and
+  an absolute path variant: the theme is applied by the IDE's own build. Off by default. A theme needs the IDE's
+  project build (the owner's licensed IDE) or a newer runtime.
+- Run-time errors are now written to `errors.log` (application `systemerror` event; the user still sees the
+  original "Application terminated" box). FIX-LOG round 4 (rights check for a user without a group) is in the
+  overlay as a source patch.
 - **Found on 2026-11-24 by running the program:** (a) eight non-visual classes are **auto-instantiated** in the
   original (`n_winsock` used by fiscalization through the socket, `n_smtp`, `u_deleted_saleitemlog`, `nv_qrcode`,
   `n_dwr_string`, `nv_retreival_arg`): the flag was not in any export; the generator now infers it from use (a local

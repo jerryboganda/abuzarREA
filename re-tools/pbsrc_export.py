@@ -726,12 +726,15 @@ class Project:
         out = []
         placed = self.array_values(node.path[0]).get(node.path, {})
         for f in node.fields:
-            if f['attr'] not in ('0xbc', '0xbe') or f.get('array'):
+            if f['attr'] not in ('0xbc', '0xbe'):
                 continue
             t, name, v = PRIMFIX.get(f['type'], f['type']), f['name'], f['value']
-            if self.is_array_property(f):
-                if name in placed:
-                    out.append(f'string {name}[] = {{' + ','.join(pbstring(x) for x in placed[name]) + '}')
+            if isinstance(v, list) or f.get('array') or self.is_array_property(f):
+                # the values come with the export itself, or from arrayinit_export.py where the export holds only a pointer
+                values = v if isinstance(v, list) else placed.get(name)
+                if values:
+                    items = [pbstring(x) if isinstance(x, str) else str(x) for x in values]
+                    out.append(f'{t} {name}[] = {{' + ','.join(items) + '}')
                 continue
             if t == 'string':
                 if isinstance(v, str):
@@ -814,7 +817,11 @@ class Project:
             t, name, v = PRIMFIX.get(f['type'], f['type']), f['name'], f['value']
             const = f['attr'] == '0xc9'
             if f.get('array'):
-                out.append(f'{t} {name}{self.array_suffix(key, "", name, True)}')
+                line = f'{t} {name}{self.array_suffix(key, "", name, True)}'
+                values = v if isinstance(v, list) else self.array_values(key).get(node.path, {}).get(name)
+                if values and t == 'string' and not const:          # initial values: `string e_message[] = {...}`
+                    line += ' = {' + ','.join(pbstring(x) for x in values) + '}'
+                out.append(line)
                 continue
             init = None
             if t == 'string' and isinstance(v, str) and (v or const) and not re.search(r'[\x00-\x08\x0b\x0c\x0e-\x1f]', v):
@@ -845,7 +852,8 @@ class Project:
         lines = [re.sub(r'\.getlibraryname\(\)', '.libraryname', re.sub(r'\bgetclassdefinition\(\)', 'this.classdefinition', x))
                  for x in lines]
         # `<datawindow>.object.<column>[row]`: with the class of the variable unknown, `object` was printed as `borderstyle`
-        lines = [re.sub(r'\.(?:borderstyle|name)\.(\w+)(\[|\.)', r'.object.\1\2', x) for x in lines]
+        # (not after `.object`: there `name` is a column of the DataWindow, e.g. `dw.object.name.edit.required`)
+        lines = [re.sub(r'(?<!\.object)\.(?:borderstyle|name)\.(\w+)(\[|\.)', r'.object.\1\2', x) for x in lines]
         # a literal statement of EXECUTE IMMEDIATE carries no host-variable colon; the application's name property was
         # printed with the name another class has at that index
         lines = [x.replace('EXECUTE IMMEDIATE :"', 'EXECUTE IMMEDIATE "').replace('getapplication().microhelp', 'getapplication().appname')
@@ -1231,11 +1239,13 @@ class Project:
 
         # remove.txt: `library/name.ext` per line (text after # is a comment): objects the improved application drops
         removed = set()
-        if improve and os.path.exists(os.path.join(improve, 'remove.txt')):
-            for line in open(os.path.join(improve, 'remove.txt'), encoding='utf-8'):
-                line = line.split('#')[0].strip().lower()
-                if line:
-                    removed.add(line)
+        lists = ['remove.txt'] + (['remove-unreachable.txt'] if os.environ.get('PB_REMOVE_UNREACHABLE') == '1' else [])
+        for lst in lists:
+            if improve and os.path.exists(os.path.join(improve, lst)):
+                for line in open(os.path.join(improve, lst), encoding='utf-8'):
+                    line = line.split('#')[0].strip().lower()
+                    if line:
+                        removed.add(line)
         self.report['improvements']['objects_removed'] = []
 
         def write(lib, name, ext, text):
@@ -1257,6 +1267,14 @@ class Project:
                     text, n = re.subn(pattern, repl, text) if pattern is not None else repl(text)
                     key = 'patches_applied' if n == count else 'patches_failed'
                     self.report['improvements'][key].append({'object': name, 'patch': what, 'matches': n, 'expected': count})
+                # object '*': a rule for every object of the extension ('*' = all); counted, no expected number
+                for what, pattern, repl, count in patches.get(('*', ext), []) + patches.get(('*', '*'), []):
+                    text, n = re.subn(pattern, repl, text) if pattern is not None else repl(text)
+                    if n:
+                        rules = self.report['improvements'].setdefault('rules_applied', {})
+                        rules.setdefault(what, {'objects': 0, 'matches': 0})
+                        rules[what]['objects'] += 1
+                        rules[what]['matches'] += n
             # binary component (OLE / ActiveX control data), exported from the original library by olebin_export.py
             binary = os.path.join(self.root, 'recovered', 'olebin', name + '.txt')
             if ext in ('srw', 'sru', 'srd') and os.path.exists(binary):

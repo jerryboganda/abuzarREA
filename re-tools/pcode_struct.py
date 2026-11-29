@@ -11,7 +11,10 @@ import bisect, os
 from pcode_lift import render, PRIM, POWERSCRIPT
 
 # PB_LEGACY_STRUCT=1: the if-structuring as it was before the 2026-11-23 corrections (to measure what they change)
-LEGACY_STRUCT = os.environ.get('PB_LEGACY_STRUCT') == '1'
+# PB_ORIGINAL_STRUCT=1: also without the first of them (the stray valueless `return`), i.e. the decompiler that wrote the
+# first recovered/scripts; base of the three-way merge that brings the corrections into an edited script tree
+ORIGINAL_STRUCT = os.environ.get('PB_ORIGINAL_STRUCT') == '1'
+LEGACY_STRUCT = ORIGINAL_STRUCT or os.environ.get('PB_LEGACY_STRUCT') == '1'
 
 
 NEG = {'=': '<>', '<>': '=', '<': '>=', '>=': '<', '>': '<=', '<=': '>'}
@@ -180,7 +183,7 @@ class Structurer:
                     # with `pair` the JUMP belongs to a `return x` inside the block (possibly inside a nested if), so there
                     # is no further return here: adding one made the routine leave where the original falls through
                     # (e.g. on to the next round of the enclosing loop)
-                    if not pair and not (then and then[-1][0] == 'return'):
+                    if (ORIGINAL_STRUCT or not pair) and not (then and then[-1][0] == 'return'):
                         then.append(('return', None))
                     out.append(('if', cond, then, None))
                     return t
