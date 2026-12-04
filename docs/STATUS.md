@@ -18,8 +18,15 @@
   login): first install of b34, start and login, update to b35, start and login, rollback, start and login, refusals
   (program running, damaged package), site files kept in both directions: 22 checks pass, 0 fail. The older b34 package's
   own `install.ps1` has the null-process bug, so the test drives both packages with the b35 installer.
-- **Rollback guard (written, not yet built):** `improve/patches.py` makes `closequery` of the six purchase windows roll back
-  only on a valid transaction object (the one logged error of the first build 34 walk). Goes into build 36.
+- **Build 36 (slim) is the release** (rollback guard built): `closequery` of the six purchase windows (`w_purchase`,
+  `w_advancepurchase`, `w_importedpurchase`, `w_purregister`, `w_proformapurchase`, `w_goods_recieveable_note`) rolls back only
+  on a valid transaction object (the one logged error of the first build 34 walk). 0 errors, 7 warnings. Menu walk of build 36
+  (2026-12-04, `pbtest\menuwalk-36.tsv`, 32 minutes): 212 items, 209 OK, 1 greyed, 2 skipped, 0 run-time errors, no
+  `errors.log`; 206 of 212 items show the same windows and messages as build 34, the other 6 differ only in where the User
+  Password prompt was attributed (walker timing). Release `pbtestelease\waseela-2026.12.04-b36.zip` (274 files, source hash
+  `0a2fd30cc1af24c5`, without the two site files); its 118 PBDs and `abuzar.exe` are byte-identical to the walked run folder.
+  Not repeated on build 36: the 134-item report sweep and the self test (no report code changed since build 35, whose report
+  pictures were rechecked).
 - **Rebuild repo (separate repository):** the browser job `presentation` was failing on the contacts grid keyboard walk
   since the 2026-11-29 test update. The walk now accepts the open drop-down editor of the always-listed choice column
   (`contactcardcode`) and closes it with Escape before the next ArrowRight (as in Classic, where arrows move inside the
