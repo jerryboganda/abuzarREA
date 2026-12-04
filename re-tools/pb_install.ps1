@@ -11,7 +11,7 @@
 # serviceheads.pbd, dblogin.txt): required for the first installation, optional later.  The database is never touched.
 param(
   [Parameter(Mandatory)][string]$Target,
-  [string]$Package = $PSScriptRoot,
+  [string]$Package = '',
   [string]$Settings = '',
   [switch]$Rollback,
   [switch]$Status,
@@ -143,6 +143,8 @@ if ($Rollback) {
   exit 0
 }
 
+# the package is the folder of this script; $PSScriptRoot is empty in a parameter default on some PowerShell hosts
+if (-not $Package) { $Package = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path } }
 $Package = (Resolve-Path -LiteralPath $Package).Path.TrimEnd('\')
 $problem = Test-Package $Package
 if ($problem) { Stop-Install "the release folder failed verification: $problem" }
