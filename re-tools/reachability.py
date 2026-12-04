@@ -24,11 +24,9 @@ def main(ws, out, roots):
     graph = {}
     for name, (kind, f) in objs.items():
         text = open(f, encoding='utf-8-sig', errors='replace').read()
-        if kind == 'datawindow':
-            # a DataWindow refers to others only by nested reports / child dropdowns; keep it cheap
-            toks = set(w.lower() for w in word.findall(text) if w.lower().startswith('d_') or w.lower().startswith('ddd_'))
-        else:
-            toks = set(w.lower() for w in word.findall(text))
+        # every word counts, also in a DataWindow: its expressions call global functions (f_reporttitle, f_towords,
+        # f_saleinvfooter ...), not only nested reports and child dropdowns (found in build 34: titles went missing)
+        toks = set(w.lower() for w in word.findall(text))
         graph[name] = {t for t in toks if t in objs and t != name}
     roots = [r.lower() for r in roots] or [n for n, (k, _) in objs.items() if k == 'application']
     seen, stack = set(roots), list(roots)

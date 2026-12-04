@@ -313,3 +313,13 @@ for _w in ('w_listarguments', 'w_arguements'):
                     r'\r?\nend if',
                     r'if parent.dw_control.visible then\1\tif parent.dw_control.accepttext() = 1 then\1'
                     r'\t\tparent.dw_control.setfocus()\1\tend if\1end if', 1))
+
+# --- closing a purchase window without saving: the rollback is guarded (2026-12-04) ------------------------------------------
+# Answering "No" to "Do You want to save changes" ran `rollback USING this.it_transobject` unguarded in these six windows;
+# when the window had not created its transaction object yet (closed while still opening) that stopped the program with
+# "Null object reference".  The rollback now runs only on a valid transaction object.
+for _w in ('w_purchase', 'w_advancepurchase', 'w_importedpurchase', 'w_purregister', 'w_proformapurchase',
+           'w_goods_recieveable_note'):
+    PATCHES.append((_w, 'srw', 'closequery: rollback only on a valid transaction object',
+                    r'(elseif li_yesno = 2 then)(\r?\n)\t\trollback USING this\.it_transobject;',
+                    r'\1\2\t\tif isvalid(this.it_transobject) then\2\t\t\trollback USING this.it_transobject;\2\t\tend if', 1))

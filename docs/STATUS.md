@@ -2,6 +2,29 @@
 
 > **Operational deployment/performance state:** see `PROJECT-MEMORY.md` — live SQL Server 2022 Express, client alias, scheduled tasks, rollback, final metrics. This file stays focused on the reverse engineering and rebuild.
 
+## PowerBuilder app: report titles, build 35, installer test (2026-12-04)
+
+- **Defect found and fixed:** in build 34 four reports lost their title. Cause: `f_reporttitle` (and 12 more global
+  functions) are called only from DataWindow text expressions (`text="Daily Sales Summary\tf_reporttitle(2)"`), which the
+  reachability run did not scan, so the slim build removed them. `re-tools/reachability.py` now reads every word of a
+  DataWindow; `improve/remove-unreachable.txt` went from 1,056 to 1,043 entries (the 13 functions are kept: `f_reporttitle`,
+  `f_saleinvfooter`, `f_towords*`, `f_setserviceqty_format`, `f_string_to_sum`, `f_get_alert_background`,
+  `f_get_itemalert_background`, `f_get_global_username`). The amount-in-words and invoice footers would have broken too.
+- **Build 35 (slim)** is the release: `pbtest\release\waseela-2026.12.04-b35.zip` (without the two site files). Report
+  picture review against the classic program: 12 reports differ in clock time only; the 4 title differences are gone
+  (0-pixel diff on the recheck). The full 134-item sweep with the fixed null-process filters is still to be repeated on
+  the newest build.
+- **Installer test** (`re-tools/pb_install_test.ps1`, scratch folder `pbtest\install-test`, real program starts with
+  login): first install of b34, start and login, update to b35, start and login, rollback, start and login, refusals
+  (program running, damaged package), site files kept in both directions: 22 checks pass, 0 fail. The older b34 package's
+  own `install.ps1` has the null-process bug, so the test drives both packages with the b35 installer.
+- **Rollback guard (written, not yet built):** `improve/patches.py` makes `closequery` of the six purchase windows roll back
+  only on a valid transaction object (the one logged error of the first build 34 walk). Goes into build 36.
+- **Rebuild repo (separate repository):** the browser job `presentation` was failing on the contacts grid keyboard walk
+  since the 2026-11-29 test update. The walk now accepts the open drop-down editor of the always-listed choice column
+  (`contactcardcode`) and closes it with Escape before the next ArrowRight (as in Classic, where arrows move inside the
+  edit control). Quick repro passes; the full suite is running locally (one consolidated pass).
+
 ## PowerBuilder app: slim release and final checks (2026-11-29 / 30)
 
 - **Build 33** adds the steps of the two spin boxes the recovery had lost (graph rotation 5, graph spacing 10;
@@ -17,6 +40,15 @@
   earlier walk of the same files logged one error (`w_purchase.closequery` line 11, null `it_transobject`): a purchase
   window that appeared late during "Stock In hand/Category wise" and was closed twice by the walker. Not reproduced in
   a rerun of the first 48 items or in this full walk; the cause is probably the walker's timing, not proven.
+- **Posting parity repeated on build 34** (2026-11-30, fresh twin copies): a cash sale and a pack purchase (Save And
+  Post), a stock increase and a stock decrease: 10 tables differ, in clock times only.
+- **Installer** (`re-tools/pb_install.ps1`, shipped as `install.ps1` in the release folder; the release was packaged
+  again with it, program files unchanged): verifies the manifest before and after copying, keeps one folder per version
+  behind a `current` junction, carries the site's files along on update and rollback, refuses while the program runs.
+  19 scratch-folder checks pass (first install, refusals of a damaged or incomplete package and of a running program,
+  update, rollback, pruning). It never touches the database; it is not signed (no certificate).
+- **Runtime licence:** Appeon's published terms tie the 2022 runtime to a licensed developer product
+  (`docs/RUNTIME-LICENCE-TERMS.md`); to be confirmed with Appeon before shop installation.
 - **Sale return and purchase return** (owner approved 2026-11-29: sale-return password prompt off and a throw-away user
   in the disposable test copies): one open cash sale return and one purchase return saved in the classic program and in
   build 34. 5 tables differ, in clock times only (`GodownDetail`, `Item`, `PRLedger`, `ServerDate`, `SRLedger`). Both

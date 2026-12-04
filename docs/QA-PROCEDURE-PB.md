@@ -20,6 +20,8 @@ Local only (outer repository, never pushed). Every step runs on a **copy** of th
 | 8 | Restricted login | `pb_restricted_login.py pbtest\restrun WaseelaPBTest`, menu walk + a posting | same results as `sa` |
 | 9 | Database health | `sqlcmd -d <db> -i db_health.sql` | no counter behind its table |
 | 10 | Release | `pb_release.py <pbsrc> deploy/Application <out> <version> --source <pbsrc>/ws_objects --settings <site mgmtcomp.pbd>` (`<pbsrc>` = `pbsrc4` for the slim build made with `pb_build.ps1 -Slim`, `pbsrc2` for the full one) | zip + `MANIFEST.sha256`; the program files are the ones steps 5 and 6 ran on |
+| 11 | Installer | `install.ps1` of the release folder into an empty test folder with a test copy's settings files; update with a newer package; `-Rollback`; start the program from `<folder>\current` | site files kept both ways; the program logs in |
+| 12 | Installer test (scripted) | `re-tools\pb_install_test.ps1 -Old <older release folder> -New <newer release folder> -Settings <test copy settings> -Target ...\install-test` | 22 checks pass: install, start and login, update, rollback, refusals, site files kept |
 
 Rules: one program instance at a time per run folder family (the program has a machine-wide mutex per application
 name; the parity copies allow several sessions after an "already running" question, which the report drivers answer);

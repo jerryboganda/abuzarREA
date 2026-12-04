@@ -8,7 +8,8 @@ phone of the report headers: give it with --settings) and mgmtcomp.pbd (the site
 connection login).  Without that file the program falls back to the vendor's built-in
 setup (a server called AZHAR, another customer's licence record) and cannot reach any database: give the site's own
 file with --settings <mgmtcomp.pbd>.  Test logs and anything from the self test are not included either.
-Writes VERSION.txt (version, date, hash of the source tree), MANIFEST.sha256 (every file) and <out>.zip.
+Writes VERSION.txt (version, date, hash of the source tree), install.ps1 (install / update / rollback, from
+pb_install.ps1), MANIFEST.sha256 (every file) and <out>.zip.
 """
 import sys, os, shutil, hashlib, zipfile, datetime, glob
 
@@ -49,6 +50,7 @@ def main(build, vendor, out, version, source=None, settings=None):
             src_file = os.path.join(settings, name) if os.path.isdir(settings) else settings
             if os.path.exists(src_file):
                 shutil.copy2(src_file, os.path.join(out, name))
+    shutil.copy2(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'pb_install.ps1'), os.path.join(out, 'install.ps1'))
     src = tree_hash(source) if source and os.path.isdir(source) else 'n/a'
     with open(os.path.join(out, 'VERSION.txt'), 'w', encoding='utf-8') as v:
         v.write('Waseela / Trader App v1 (rebuilt from recovered source, PowerBuilder 2022)\n')

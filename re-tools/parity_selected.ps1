@@ -18,7 +18,15 @@ if (-not (Test-Path $tsv)) { "item`tcode`told_selected`tnew_selected`told_window
 $done = @{}
 Get-Content $tsv -Encoding utf8 | Select-Object -Skip 1 | ForEach-Object { $done[($_ -split "`t")[0]] = 1 }
 function Tool([string]$script, [string]$folder, [string[]]$rest) { powershell -NoProfile -ExecutionPolicy Bypass -File "$t\$script" -Folder $folder @rest }
-function Get-App([string]$folder) { Get-Process abuzar -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith("$folder\", [StringComparison]::OrdinalIgnoreCase) } }
+function Get-App([string]$folder) {
+  if ([string]::IsNullOrWhiteSpace($folder)) { return @() }
+  $prefix = $folder.TrimEnd('\') + '\'
+  @(Get-Process abuzar -ErrorAction SilentlyContinue | Where-Object {
+    $path = $null
+    try { $path = $_.Path } catch { $path = $null }
+    -not [string]::IsNullOrEmpty($path) -and $path.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)
+  })
+}
 function Restart-App([string]$f) {
   foreach ($try in 1..3) {                          # a login can land in the wrong field: start again
     $p = Get-App $f; if ($p) { $p | Stop-Process -Force -Confirm:$false; $p | Wait-Process -Timeout 30 }

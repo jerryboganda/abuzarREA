@@ -14,13 +14,13 @@ Owner decisions so far: screens may be redesigned freely (business rules and dat
 only unused code (2026-11-29; the reachable hospital, school, hotel, HR/payroll and sync modules stay); default
 priority is security and data integrity. Never say "there is no source": the recovered code is the source.
 
-## 2. Where things stand (updated 2026-11-30)
+## 2. Where things stand (updated 2026-12-04)
 
 | Item | State |
 |---|---|
-| **Release** | **build 34, slim** (1,056 unreferenced objects left out): `pbtest\release\waseela-2026.11.29-b34.zip`, without the two site files; self test and menu walk ran on these program files |
+| **Release** | **build 35, slim** (1,043 unreferenced objects left out; build 34 wrongly left out 13 functions that DataWindow text expressions call, which dropped four report titles): `pbtest\release\waseela-2026.12.04-b35.zip`, without the two site files; includes `install.ps1` (install, update, rollback; 22-check scratch test passes). The self test and menu walk below ran on build 34 (same code except those 13 functions); build 35 itself was checked by the report picture recheck and the installer test (login, main menu opened). A full self test and menu walk of the next build is still to do |
 | Source regeneration | 11,583 objects in 118 libraries, 0 skipped (`re-tools/pbsrc_export.py . pbsrc2 improve`); slim copy in `pbsrc4` (`pb_build.ps1 -Slim`) |
-| Compile (PowerBuilder 2022 build 1878, free command-line tools) | build 33 (full) 0 errors; build 34 (slim) 0 errors, 7 warnings; the paid IDE was not needed |
+| Compile (PowerBuilder 2022 build 1878, free command-line tools) | build 33 (full) 0 errors; build 34 (slim) 0 errors, 7 warnings; build 35 (slim) built and packaged; the paid IDE was not needed |
 | **Posting parity** | Cash Sale, pack Purchase, stock adjustment increase / decrease, cash sale return and purchase return saved in the classic and the rebuilt program on twin DB copies: all tables identical except clock times |
 | Reports | 134 report menu items compared (builds 30 to 32): 133 show the same page apart from print time and one toolbar icon (some pages have headers only), 1 not compared (customer drop-down) |
 | Printing | One report page to "Microsoft Print to PDF" from both programs: identical page content; physical, receipt and label printers not tested |
@@ -114,9 +114,9 @@ done: `re-tools/db_health.sql` (counters, size, backups, keys), `errors.log` of 
 Candidates once decided: least-privilege login, salted password hashes, fiscal reply check (needs the real IMS
 service to test), atomic multi-invoice tendering, lock / command timeouts.
 
-**Phase 2 speed, 3 screens and look, 4 features and module removal, 5 platform.** Dead code removed in the release (1,056 unreferenced objects, build 34); the reachable modules stay (owner 2026-11-29; candidates in `docs/MODULE-REMOVAL-CANDIDATES.md`). QA procedure: `docs/QA-PROCEDURE-PB.md`. Phase 5 started: release packager
-(`pb_release.py`), health check, error log, self test, menu walk, twin-database comparison. Not started: installer
-with update and rollback, code signing, the rest. The theme is a design-time application property in this build (no
+**Phase 2 speed, 3 screens and look, 4 features and module removal, 5 platform.** Dead code removed in the release (1,043 unreferenced objects, build 35; the reachability scan must read every word of a DataWindow, not only `d_` names, because report titles and amounts in words are global functions called from DataWindow expressions); the reachable modules stay (owner 2026-11-29; candidates in `docs/MODULE-REMOVAL-CANDIDATES.md`). QA procedure: `docs/QA-PROCEDURE-PB.md`. Phase 5 started: release packager
+(`pb_release.py`), installer with update and rollback (`pb_install.ps1`), health check, error log, self test, menu walk,
+twin-database comparison. Not started: code signing (needs a certificate), the rest. The theme is a design-time application property in this build (no
 ApplyTheme, no dynamic DPI): needs the owner's choice.
 
 ## 6. Needs the owner
@@ -126,7 +126,8 @@ ApplyTheme, no dynamic DPI): needs the owner's choice.
   `re-tools/pb_set_dblogin.py` on the shop's settings file (prepared, not run).
 - A live FBR test against the real IMS service, and a print test on the shop's receipt and label printers.
 - Which system is production: the rebuild on PostgreSQL (current) or this app on SQL Server (older snapshot).
-- Appeon's terms for shipping the 2022 runtime to shop PCs.
+- Appeon's written answer on shipping the 2022 runtime to shop PCs (`docs/RUNTIME-LICENCE-TERMS.md`: a licensed
+  developer product appears to be required).
 - Licence checks in the regenerated app (currently unchanged from the vendor's).
 - Local PostgreSQL `C:\PostgreSQL\17` is broken (13 files in `bin`, no `lib`; the data folder is intact): reinstalling
   needs approval.
